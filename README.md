@@ -35,8 +35,10 @@ python3 main.py --prey 4 --predator 1.5
 `m=1`, `a=1`). Результаты записываются в CSV с колонками `time`, `prey`,
 `predator`.
 
-Результаты автоматически сохраняются в отдельную игнорируемую Git-папку
-`results/`: `results/simulation.csv` и `results/simulation.png`.
+Каждый запуск автоматически сохраняется в новую игнорируемую Git-папку
+вида `results/run_YYYYMMDD_HHMMSS_microseconds/`. Внутри находятся
+`simulation.csv` и `simulation.png`, поэтому результаты разных запусков
+не перезаписываются.
 
 ## Построение графиков
 
