@@ -63,6 +63,25 @@ class RosenzweigMacArthurModel:
         return prey_growth - consumption, predator_growth - predator_death
 
 
+class LotkaVolterraModel:
+    """Classical Lotka-Volterra predator-prey equations."""
+
+    def __init__(
+        self,
+        alpha: float = 1.0,
+        beta: float = 0.1,
+        gamma: float = 1.5,
+        delta: float = 0.1,
+    ) -> None:
+        self.alpha, self.beta, self.gamma, self.delta = alpha, beta, gamma, delta
+
+    def derivatives(self, prey: float, predator: float) -> tuple[float, float]:
+        return (
+            prey * (self.alpha - self.beta * predator),
+            predator * (self.delta * prey - self.gamma),
+        )
+
+
 class RungeKutta4Solver:
     """Fixed-step fourth-order Runge-Kutta solver for a two-dimensional system."""
 
@@ -126,6 +145,19 @@ def simulate(
 ) -> Iterable[State]:
     """Simulate both differential equations and return sampled states."""
     model = RosenzweigMacArthurModel(parameters)
+    return RungeKutta4Solver(model.derivatives).solve(
+        initial_prey, initial_predator, duration, step
+    )
+
+
+def simulate_lotka_volterra(
+    initial_prey: float,
+    initial_predator: float,
+    duration: float,
+    step: float,
+) -> list[State]:
+    """Simulate the classical Lotka-Volterra model."""
+    model = LotkaVolterraModel()
     return RungeKutta4Solver(model.derivatives).solve(
         initial_prey, initial_predator, duration, step
     )
