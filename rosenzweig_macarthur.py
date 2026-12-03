@@ -7,8 +7,7 @@ from typing import Callable, Iterable
 
 @dataclass(frozen=True)
 class Parameters:
-    """Parameters of the modified Lotka-Volterra model."""
-
+    # Параметры модифицированной модели «хищник–жертва».
     alpha: float = 1.0
     gamma: float = 0.4
     delta: float = 0.5
@@ -17,6 +16,8 @@ class Parameters:
     handling_constant: float = 1.0
 
     def __post_init__(self) -> None:
+        # Проверяем все параметры сразу, чтобы недопустимые значения не попадали
+        # в вычисление правых частей дифференциальных уравнений.
         values = (
             self.alpha,
             self.gamma,
@@ -37,35 +38,37 @@ class Parameters:
 
 @dataclass(frozen=True)
 class State:
-    """Population state at one point in time."""
-
+    # Снимок численности обоих видов в конкретный момент времени.
     time: float
     prey: float
     predator: float
 
 
 class RosenzweigMacArthurModel:
-    """Right-hand side of the Rosenzweig-MacArthur differential equations."""
-
+    # Вычисляет скорости изменения популяций для модели Розенцвейга–Макартура.
     def __init__(self, parameters: Parameters | None = None) -> None:
         self.parameters = parameters or Parameters()
 
     def derivatives(self, prey: float, predator: float) -> tuple[float, float]:
-        """Return dx/dt and dy/dt for the current population values."""
+        # Функция Холлинга II ограничивает потребление при росте численности жертв:
+        # на одну жертву приходится всё меньше дополнительного внимания хищника.
         p = self.parameters
         functional_response = (
             p.maximum_consumption * prey / (p.handling_constant + prey)
         )
+        # Жертвы размножаются логистически и одновременно выедаются хищниками.
         prey_growth = p.alpha * prey * (1 - prey / p.carrying_capacity)
         consumption = functional_response * predator
+        # Хищники получают прирост от съеденной биомассы и теряют популяцию
+        # из-за естественной смертности.
         predator_growth = p.delta * consumption
         predator_death = p.gamma * predator
         return prey_growth - consumption, predator_growth - predator_death
 
 
 class LotkaVolterraModel:
-    """Classical Lotka-Volterra predator-prey equations."""
-
+    # Классическая модель: жертвы растут экспоненциально без хищников,
+    # а хищники убывают экспоненциально без доступной добычи.
     def __init__(
         self,
         alpha: float = 1.0,
@@ -76,6 +79,8 @@ class LotkaVolterraModel:
         self.alpha, self.beta, self.gamma, self.delta = alpha, beta, gamma, delta
 
     def derivatives(self, prey: float, predator: float) -> tuple[float, float]:
+        # Рост жертв ограничивается встречами с хищниками, а рост хищников
+        # пропорционален числу встреч с жертвами.
         return (
             prey * (self.alpha - self.beta * predator),
             predator * (self.delta * prey - self.gamma),
@@ -83,8 +88,7 @@ class LotkaVolterraModel:
 
 
 class RungeKutta4Solver:
-    """Fixed-step fourth-order Runge-Kutta solver for a two-dimensional system."""
-
+    # Интегратор RK4 для системы из двух обыкновенных дифференциальных уравнений.
     def __init__(self, derivative: Callable[[float, float], tuple[float, float]]) -> None:
         self._derivative = derivative
 
@@ -95,6 +99,8 @@ class RungeKutta4Solver:
         duration: float,
         step: float,
     ) -> list[State]:
+        # Аргументы должны быть конечными, а начальные популяции и шаг —
+        # допустимыми для последующего численного интегрирования.
         if not all(
             isfinite(value)
             for value in (initial_prey, initial_predator, duration, step)
@@ -108,6 +114,8 @@ class RungeKutta4Solver:
         result = [State(0.0, initial_prey, initial_predator)]
         time = 0.0
         prey, predator = initial_prey, initial_predator
+        # На последнем шаге уменьшаем интервал, чтобы попасть точно в duration,
+        # даже если длительность не кратна обычному шагу.
         while time < duration:
             current_step = min(step, duration - time)
             prey, predator = self._advance(prey, predator, current_step)
@@ -116,6 +124,8 @@ class RungeKutta4Solver:
         return result
 
     def _advance(self, prey: float, predator: float, step: float) -> tuple[float, float]:
+        # RK4 оценивает наклон в начале интервала, в двух промежуточных точках
+        # и в конце; взвешенное среднее даёт точность четвёртого порядка.
         k1_prey, k1_predator = self._derivative(prey, predator)
         k2_prey, k2_predator = self._derivative(
             prey + step * k1_prey / 2,
@@ -129,6 +139,7 @@ class RungeKutta4Solver:
             prey + step * k3_prey,
             predator + step * k3_predator,
         )
+        # Комбинация весов 1:2:2:1 аппроксимирует изменение на всём интервале.
         return (
             prey + step * (k1_prey + 2 * k2_prey + 2 * k3_prey + k4_prey) / 6,
             predator
@@ -143,7 +154,7 @@ def simulate(
     duration: float,
     step: float,
 ) -> Iterable[State]:
-    """Simulate both differential equations and return sampled states."""
+    # Создаём модель и передаём её правые части универсальному решателю.
     model = RosenzweigMacArthurModel(parameters)
     return RungeKutta4Solver(model.derivatives).solve(
         initial_prey, initial_predator, duration, step
@@ -156,7 +167,7 @@ def simulate_lotka_volterra(
     duration: float,
     step: float,
 ) -> list[State]:
-    """Simulate the classical Lotka-Volterra model."""
+    # Та же схема интегрирования используется для классической системы.
     model = LotkaVolterraModel()
     return RungeKutta4Solver(model.derivatives).solve(
         initial_prey, initial_predator, duration, step
